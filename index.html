@@ -1,0 +1,1331 @@
+```html
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🐂 黄牛抢票 - 演唱会座位</title>
+    <style>
+        :root {
+            --bg-deep: #0a1628;
+            --blue-dark: #0d1f3c;
+            --blue-mid: #1a3a5c;
+            --blue-light: #2a5a8c;
+            --blue-pale: #4a7fb5;
+            --blue-seat: #5b8ec9;
+            --blue-seat-hover: #7ab8f5;
+            --blue-occupied: #1a2540;
+            --gold: #d4a843;
+            --gold-light: #f0d078;
+            --text: #c8ddf0;
+            --text-bright: #e8f2fc;
+            --danger: #e05555;
+            --danger-glow: #ff4444;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background: var(--bg-deep);
+            font-family: 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', 'Helvetica Neue', sans-serif;
+            min-height: 100vh;
+            overflow-x: hidden;
+            cursor: default;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 10px;
+        }
+
+        /* ========== 半色调覆盖层 ========== */
+        .halftone-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 100;
+            opacity: 0.22;
+            mix-blend-mode: overlay;
+            background:
+                radial-gradient(circle, #4a8cc7 0.6px, transparent 0.6px);
+            background-size: 5px 5px;
+            background-position: 0 0;
+        }
+
+        .halftone-overlay::after {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background:
+                radial-gradient(circle, #6ab0e8 0.8px, transparent 0.8px);
+            background-size: 10px 10px;
+            background-position: 3px 3px;
+            opacity: 0.7;
+        }
+
+        /* 扫描线 */
+        .scanlines {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 101;
+            opacity: 0.04;
+            background: repeating-linear-gradient(0deg,
+                    transparent,
+                    transparent 2px,
+                    rgba(0, 0, 0, 0.3) 2px,
+                    rgba(0, 0, 0, 0.3) 3px);
+        }
+
+        /* ========== 主容器 ========== */
+        .venue-container {
+            position: relative;
+            z-index: 10;
+            width: 100%;
+            max-width: 820px;
+            background: linear-gradient(180deg,
+                    rgba(13, 31, 60, 0.85) 0%,
+                    rgba(10, 22, 40, 0.9) 30%,
+                    rgba(15, 28, 50, 0.88) 60%,
+                    rgba(10, 22, 40, 0.92) 100%);
+            border-radius: 24px;
+            padding: 20px 16px 28px;
+            box-shadow:
+                0 0 80px rgba(30, 80, 160, 0.25),
+                0 0 200px rgba(20, 50, 120, 0.12),
+                inset 0 1px 0 rgba(255, 255, 255, 0.03);
+            border: 1px solid rgba(100, 160, 220, 0.2);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 14px;
+        }
+
+        /* ========== 顶部信息栏 ========== */
+        .info-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            width: 100%;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .event-title {
+            font-size: clamp(0.95rem, 2vw, 1.2rem);
+            font-weight: 700;
+            color: var(--text-bright);
+            letter-spacing: 0.06em;
+            text-shadow: 0 0 20px rgba(140, 190, 240, 0.5);
+            white-space: nowrap;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .event-title .icon-stage {
+            display: inline-block;
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: var(--gold-light);
+            box-shadow: 0 0 12px var(--gold-light), 0 0 24px var(--gold);
+            animation: stagePulse 1.8s ease-in-out infinite;
+        }
+
+        @keyframes stagePulse {
+            0%,
+            100% {
+                box-shadow: 0 0 12px var(--gold-light), 0 0 24px var(--gold);
+            }
+            50% {
+                box-shadow: 0 0 20px var(--gold-light), 0 0 40px var(--gold), 0 0 60px rgba(240, 208, 120, 0.6);
+            }
+        }
+
+        .counter-group {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+
+        .counter {
+            background: rgba(20, 40, 70, 0.7);
+            border: 1px solid rgba(100, 150, 200, 0.35);
+            border-radius: 20px;
+            padding: 6px 14px;
+            font-size: 0.85rem;
+            color: var(--text);
+            white-space: nowrap;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            backdrop-filter: blur(4px);
+            transition: all 0.3s;
+        }
+
+        .counter .emoji-icon {
+            font-size: 1.1rem;
+        }
+        .counter .count-num {
+            font-weight: 700;
+            color: var(--danger);
+            font-size: 1rem;
+            min-width: 18px;
+            text-align: center;
+            transition: all 0.2s;
+        }
+        .counter .count-num.pulse {
+            animation: numPulse 0.4s ease-out;
+        }
+        @keyframes numPulse {
+            0%,
+            100% {
+                transform: scale(1);
+            }
+            30% {
+                transform: scale(1.5);
+                color: #ff6b6b;
+            }
+        }
+
+        .remaining .count-num {
+            color: var(--blue-pale);
+        }
+
+        /* 音量按钮 */
+        .volume-btn {
+            background: rgba(20, 40, 70, 0.7);
+            border: 1px solid rgba(100, 150, 200, 0.35);
+            border-radius: 50%;
+            width: 36px;
+            height: 36px;
+            cursor: pointer;
+            font-size: 1rem;
+            color: var(--text-bright);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.25s;
+            backdrop-filter: blur(4px);
+        }
+        .volume-btn:hover {
+            background: rgba(40, 70, 110, 0.8);
+            border-color: rgba(150, 190, 230, 0.55);
+            box-shadow: 0 0 16px rgba(100, 160, 220, 0.3);
+        }
+        .volume-btn.muted {
+            opacity: 0.5;
+            border-color: rgba(100, 150, 200, 0.2);
+        }
+
+        /* ========== 舞台 ========== */
+        .stage-wrapper {
+            position: relative;
+            width: 100%;
+            display: flex;
+            justify-content: center;
+            margin-bottom: 4px;
+        }
+
+        .stage {
+            position: relative;
+            width: clamp(180px, 42%, 320px);
+            height: clamp(50px, 8vw, 70px);
+            background: linear-gradient(180deg,
+                    rgba(30, 55, 90, 0.9) 0%,
+                    rgba(20, 40, 70, 0.95) 40%,
+                    rgba(15, 30, 55, 0.9) 100%);
+            border-radius: 50%;
+            border: 2px solid rgba(140, 190, 230, 0.4);
+            box-shadow:
+                0 -4px 30px rgba(100, 170, 230, 0.35),
+                0 8px 30px rgba(0, 0, 0, 0.5),
+                inset 0 2px 0 rgba(255, 255, 255, 0.04);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            letter-spacing: 0.1em;
+            font-weight: 700;
+            font-size: clamp(0.8rem, 1.5vw, 1rem);
+            color: rgba(200, 220, 240, 0.8);
+            text-shadow: 0 0 10px rgba(150, 200, 240, 0.4);
+            overflow: hidden;
+        }
+
+        /* 舞台灯光 */
+        .stage::before {
+            content: '';
+            position: absolute;
+            top: -30px;
+            left: 20%;
+            width: 60%;
+            height: 60px;
+            background: radial-gradient(ellipse at center,
+                    rgba(255, 220, 150, 0.25) 0%,
+                    rgba(200, 180, 120, 0.08) 40%,
+                    transparent 70%);
+            animation: spotlight 3s ease-in-out infinite;
+            pointer-events: none;
+            border-radius: 50%;
+        }
+        .stage::after {
+            content: '';
+            position: absolute;
+            top: -20px;
+            left: 30%;
+            width: 40%;
+            height: 50px;
+            background: radial-gradient(ellipse at center,
+                    rgba(180, 210, 255, 0.2) 0%,
+                    transparent 60%);
+            animation: spotlight 3s ease-in-out 1.5s infinite;
+            pointer-events: none;
+            border-radius: 50%;
+        }
+
+        @keyframes spotlight {
+            0%,
+            100% {
+                opacity: 0.5;
+                transform: translateX(-8px);
+            }
+            50% {
+                opacity: 1;
+                transform: translateX(8px);
+            }
+        }
+
+        .stage-text {
+            position: relative;
+            z-index: 2;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .stage-text .dot {
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background: var(--gold-light);
+            animation: stagePulse 1.8s ease-in-out infinite;
+        }
+        .stage-text .dot:nth-child(2) {
+            animation-delay: 0.6s;
+        }
+        .stage-text .dot:nth-child(3) {
+            animation-delay: 1.2s;
+        }
+
+        /* ========== 座位区域容器 ========== */
+        .seating-arena {
+            width: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 16px;
+            position: relative;
+        }
+
+        /* 区域标签 */
+        .section-label {
+            font-size: 0.7rem;
+            color: rgba(180, 205, 235, 0.6);
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            margin-bottom: 2px;
+            text-align: center;
+        }
+
+        /* VIP内场区 */
+        .vip-section {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 3px;
+        }
+        .vip-grid {
+            display: grid;
+            grid-template-columns: repeat(6, 1fr);
+            gap: 5px;
+            padding: 8px 12px;
+            background: rgba(20, 45, 75, 0.5);
+            border-radius: 12px;
+            border: 1px dashed rgba(100, 160, 210, 0.3);
+        }
+
+        /* 看台区 */
+        .tribune-row {
+            display: flex;
+            gap: 20px;
+            flex-wrap: wrap;
+            justify-content: center;
+            width: 100%;
+        }
+        .tribune-section {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 3px;
+        }
+        .tribune-grid {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 5px;
+            padding: 8px 10px;
+            background: rgba(15, 35, 60, 0.5);
+            border-radius: 10px;
+            border: 1px dashed rgba(80, 140, 200, 0.25);
+        }
+        .tribune-grid.wide {
+            grid-template-columns: repeat(8, 1fr);
+        }
+        .tribune-grid.rear {
+            grid-template-columns: repeat(10, 1fr);
+        }
+
+        /* ========== 单个座位 ========== */
+        .seat {
+            width: clamp(30px, 5.5vw, 44px);
+            height: clamp(30px, 5.5vw, 44px);
+            border-radius: 7px;
+            background: var(--blue-seat);
+            cursor: pointer;
+            position: relative;
+            transition: all 0.2s cubic-bezier(0.25, 0.8, 0.25, 1.2);
+            border: 1.5px solid rgba(180, 210, 240, 0.4);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: clamp(0.55rem, 1vw, 0.7rem);
+            color: rgba(255, 255, 255, 0.7);
+            font-weight: 600;
+            letter-spacing: 0.03em;
+            box-shadow:
+                0 2px 8px rgba(0, 0, 0, 0.3),
+                inset 0 1px 0 rgba(255, 255, 255, 0.1);
+            overflow: visible;
+            z-index: 1;
+        }
+
+        .seat::after {
+            content: '';
+            position: absolute;
+            bottom: 3px;
+            left: 15%;
+            width: 70%;
+            height: 30%;
+            background: rgba(0, 0, 0, 0.2);
+            border-radius: 0 0 4px 4px;
+            pointer-events: none;
+            transition: all 0.3s;
+        }
+
+        .seat:hover:not(.occupied) {
+            background: var(--blue-seat-hover);
+            border-color: rgba(200, 230, 255, 0.7);
+            box-shadow:
+                0 4px 16px rgba(100, 170, 230, 0.45),
+                0 0 28px rgba(80, 150, 220, 0.25),
+                inset 0 1px 0 rgba(255, 255, 255, 0.2);
+            transform: translateY(-3px) scale(1.06);
+            z-index: 5;
+        }
+
+        .seat:active:not(.occupied) {
+            transform: translateY(1px) scale(0.94);
+            transition: all 0.08s ease-in;
+            box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+        }
+
+        /* 已被黄牛占据 */
+        .seat.occupied {
+            background: var(--blue-occupied);
+            border-color: rgba(180, 60, 60, 0.55);
+            cursor: not-allowed;
+            animation: seatTaken 0.5s cubic-bezier(0.25, 0.8, 0.25, 1.2) forwards;
+            box-shadow:
+                0 0 16px rgba(200, 60, 60, 0.3),
+                inset 0 0 10px rgba(180, 40, 40, 0.2);
+        }
+        .seat.occupied::after {
+            background: rgba(180, 40, 40, 0.3);
+        }
+
+        @keyframes seatTaken {
+            0% {
+                background: var(--blue-seat-hover);
+                transform: scale(1.08);
+                border-color: rgba(255, 200, 100, 0.8);
+                box-shadow: 0 0 30px rgba(255, 180, 50, 0.6);
+            }
+            40% {
+                transform: scale(0.9);
+                background: #3a1a2a;
+                border-color: rgba(220, 80, 80, 0.7);
+                box-shadow: 0 0 20px rgba(220, 60, 60, 0.5);
+            }
+            100% {
+                background: var(--blue-occupied);
+                transform: scale(1);
+                border-color: rgba(180, 60, 60, 0.55);
+                box-shadow: 0 0 16px rgba(200, 60, 60, 0.3);
+            }
+        }
+
+        /* 黄牛emoji */
+        .seat .ox-emoji {
+            position: absolute;
+            font-size: clamp(18px, 3.5vw, 30px);
+            pointer-events: none;
+            z-index: 3;
+            animation: oxPopIn 0.55s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+            filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.5));
+            line-height: 1;
+        }
+
+        @keyframes oxPopIn {
+            0% {
+                transform: translateY(20px) scale(0);
+                opacity: 0;
+            }
+            50% {
+                transform: translateY(-8px) scale(1.3);
+                opacity: 1;
+            }
+            70% {
+                transform: translateY(3px) scale(0.9);
+            }
+            100% {
+                transform: translateY(0) scale(1);
+                opacity: 1;
+            }
+        }
+
+        /* 加价标签 */
+        .seat .price-tag {
+            position: absolute;
+            top: -18px;
+            right: -10px;
+            background: #c0392b;
+            color: #fff;
+            font-size: 0.55rem;
+            font-weight: 700;
+            padding: 2px 6px;
+            border-radius: 10px;
+            white-space: nowrap;
+            pointer-events: none;
+            z-index: 4;
+            animation: tagPopIn 0.5s 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+            opacity: 0;
+            transform: scale(0);
+            box-shadow: 0 2px 8px rgba(200, 30, 30, 0.5);
+            letter-spacing: 0.04em;
+        }
+        @keyframes tagPopIn {
+            0% {
+                opacity: 0;
+                transform: scale(0) rotate(-20deg);
+            }
+            100% {
+                opacity: 1;
+                transform: scale(1) rotate(0deg);
+            }
+        }
+
+        /* ========== 粒子飞出效果 ========== */
+        .particle {
+            position: absolute;
+            pointer-events: none;
+            z-index: 6;
+            font-size: 0.7rem;
+            animation: particleFly 0.8s ease-out forwards;
+            opacity: 0;
+        }
+        @keyframes particleFly {
+            0% {
+                opacity: 1;
+                transform: translate(0, 0) scale(1);
+            }
+            100% {
+                opacity: 0;
+                transform: translate(var(--dx), var(--dy)) scale(0.2);
+            }
+        }
+
+        /* ========== 售罄弹窗 ========== */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.75);
+            z-index: 200;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            animation: fadeIn 0.5s ease-out;
+            backdrop-filter: blur(4px);
+        }
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+            }
+            to {
+                opacity: 1;
+            }
+        }
+
+        .modal {
+            background: linear-gradient(160deg, #0d1f3c 0%, #132845 50%, #0a1628 100%);
+            border: 2px solid rgba(200, 60, 60, 0.6);
+            border-radius: 20px;
+            padding: 28px 24px;
+            text-align: center;
+            max-width: 420px;
+            width: 90%;
+            box-shadow:
+                0 0 60px rgba(220, 50, 50, 0.4),
+                0 0 120px rgba(200, 40, 40, 0.2),
+                0 20px 40px rgba(0, 0, 0, 0.6);
+            animation: modalBounce 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+        @keyframes modalBounce {
+            0% {
+                transform: scale(0.7);
+                opacity: 0;
+            }
+            100% {
+                transform: scale(1);
+                opacity: 1;
+            }
+        }
+        .modal .big-ox {
+            font-size: 4rem;
+            animation: oxWiggle 0.6s ease-in-out infinite alternate;
+            display: block;
+            margin-bottom: 10px;
+        }
+        @keyframes oxWiggle {
+            0% {
+                transform: rotate(-8deg) scale(1);
+            }
+            100% {
+                transform: rotate(8deg) scale(1.1);
+            }
+        }
+        .modal h2 {
+            font-size: 1.5rem;
+            color: #ff6b6b;
+            margin: 8px 0;
+            letter-spacing: 0.06em;
+            text-shadow: 0 0 20px rgba(255, 80, 80, 0.5);
+        }
+        .modal p {
+            color: var(--text);
+            margin: 8px 0;
+            line-height: 1.6;
+            font-size: 0.9rem;
+        }
+        .modal .btn-reset {
+            display: inline-block;
+            margin-top: 16px;
+            padding: 10px 28px;
+            background: var(--blue-light);
+            color: #fff;
+            border: none;
+            border-radius: 25px;
+            cursor: pointer;
+            font-size: 1rem;
+            font-weight: 600;
+            letter-spacing: 0.05em;
+            transition: all 0.3s;
+            box-shadow: 0 4px 16px rgba(40, 100, 180, 0.4);
+        }
+        .modal .btn-reset:hover {
+            background: #3a6eb0;
+            box-shadow: 0 6px 24px rgba(60, 130, 220, 0.55);
+            transform: translateY(-2px);
+        }
+
+        /* ========== 底部提示 ========== */
+        .hint-text {
+            font-size: 0.75rem;
+            color: rgba(180, 200, 220, 0.5);
+            text-align: center;
+            margin-top: 6px;
+            letter-spacing: 0.04em;
+            animation: hintFade 3s ease-in-out infinite;
+        }
+        @keyframes hintFade {
+            0%,
+            100% {
+                opacity: 0.4;
+            }
+            50% {
+                opacity: 0.8;
+            }
+        }
+
+        /* ========== 响应式 ========== */
+        @media (max-width: 600px) {
+            .venue-container {
+                padding: 12px 8px 18px;
+                border-radius: 16px;
+                gap: 8px;
+            }
+            .vip-grid {
+                grid-template-columns: repeat(5, 1fr);
+                gap: 3px;
+                padding: 5px 8px;
+            }
+            .tribune-grid {
+                grid-template-columns: repeat(4, 1fr);
+                gap: 3px;
+                padding: 5px 7px;
+            }
+            .tribune-grid.wide {
+                grid-template-columns: repeat(5, 1fr);
+            }
+            .tribune-grid.rear {
+                grid-template-columns: repeat(6, 1fr);
+            }
+            .tribune-row {
+                gap: 8px;
+            }
+            .seat {
+                width: clamp(26px, 7vw, 34px);
+                height: clamp(26px, 7vw, 34px);
+                border-radius: 5px;
+                font-size: 0.5rem;
+            }
+            .seat .ox-emoji {
+                font-size: clamp(14px, 4.5vw, 22px);
+            }
+            .seat .price-tag {
+                font-size: 0.45rem;
+                top: -14px;
+                right: -6px;
+                padding: 1px 4px;
+            }
+        }
+
+        @media (max-width: 380px) {
+            .vip-grid {
+                grid-template-columns: repeat(4, 1fr);
+                gap: 2px;
+            }
+            .tribune-grid {
+                grid-template-columns: repeat(3, 1fr);
+                gap: 2px;
+            }
+            .tribune-grid.wide {
+                grid-template-columns: repeat(4, 1fr);
+            }
+            .tribune-grid.rear {
+                grid-template-columns: repeat(5, 1fr);
+            }
+            .seat {
+                width: clamp(22px, 7.5vw, 28px);
+                height: clamp(22px, 7.5vw, 28px);
+                border-radius: 4px;
+                font-size: 0.4rem;
+            }
+            .seat .ox-emoji {
+                font-size: clamp(12px, 4vw, 18px);
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 半色调纹理覆盖 -->
+    <div class="halftone-overlay"></div>
+    <div class="scanlines"></div>
+
+    <!-- 主容器 -->
+    <div class="venue-container" id="venueContainer">
+        <!-- 信息栏 -->
+        <div class="info-bar">
+            <div class="event-title">
+                <span class="icon-stage"></span>
+                超级巨星巡回演唱会
+            </div>
+            <div class="counter-group">
+                <div class="counter">
+                    <span class="emoji-icon">🐂</span>
+                    黄牛已抢: <span class="count-num" id="oxCount">0</span> 座
+                </div>
+                <div class="counter remaining">
+                    <span class="emoji-icon">🎫</span>
+                    剩余: <span class="count-num" id="remainCount">72</span> 座
+                </div>
+                <button class="volume-btn" id="volumeBtn" title="切换音效">🔊</button>
+            </div>
+        </div>
+
+        <!-- 舞台 -->
+        <div class="stage-wrapper">
+            <div class="stage">
+                <div class="stage-text">
+                    <span class="dot"></span> STAGE 舞台 <span class="dot"></span>
+                </div>
+            </div>
+        </div>
+
+        <!-- 座位区域 -->
+        <div class="seating-arena" id="seatingArena">
+            <!-- VIP内场区 -->
+            <div class="vip-section">
+                <div class="section-label">🏟️ VIP 内场区</div>
+                <div class="vip-grid" id="vipGrid"></div>
+            </div>
+
+            <!-- 看台区 -->
+            <div class="tribune-row">
+                <div class="tribune-section">
+                    <div class="section-label">◀ 看台 A 区</div>
+                    <div class="tribune-grid" id="tribuneA"></div>
+                </div>
+                <div class="tribune-section">
+                    <div class="section-label">看台 B 区 ▶</div>
+                    <div class="tribune-grid" id="tribuneB"></div>
+                </div>
+            </div>
+            <div class="tribune-section">
+                <div class="section-label">🔽 看台 C 区 (后排)</div>
+                <div class="tribune-grid wide" id="tribuneC"></div>
+            </div>
+            <div class="tribune-section">
+                <div class="section-label">🔽 看台 D 区 (远排)</div>
+                <div class="tribune-grid rear" id="tribuneD"></div>
+            </div>
+        </div>
+
+        <!-- 底部提示 -->
+        <div class="hint-text" id="hintText">👆 点击任意空座位，见证黄牛抢票...</div>
+    </div>
+
+    <!-- 售罄弹窗(初始隐藏) -->
+    <div class="modal-overlay" id="modalOverlay" style="display:none;">
+        <div class="modal">
+            <span class="big-ox">🐂</span>
+            <h2>全部售罄！</h2>
+            <p>所有座位已被<strong style="color:#ff6b6b;">黄牛</strong>抢占！<br>
+                正常购票渠道一票难求，<br>
+                黄牛却通过非法手段垄断了全部座位。</p>
+            <p style="font-size:0.8rem;color:rgba(200,180,150,0.7);">
+                💰 黄牛正在高价倒卖中...
+            </p>
+            <button class="btn-reset" id="btnReset">🔄 重新开始</button>
+        </div>
+    </div>
+
+    <script>
+        (function() {
+            // ============ 配置 ============
+            const TOTAL_SEATS = 72;
+            const PRICE_TAGS = ['+300', '+500', '+800', '+1200', '+1500', '+2000', '+2800', '+3500', '+5000',
+                '+6800'
+            ];
+            const OX_VARIANTS = ['🐂', '🐂', '🐂', '🐂', '🐂', '🐃', '🐄', '🐂‍🗯️']; // 多数是黄牛
+            const PARTICLE_EMOJIS = ['💵', '💰', '💸', '🪙', '📈', '🔴'];
+
+            // ============ 状态 ============
+            let oxOccupiedCount = 0;
+            let remainingCount = TOTAL_SEATS;
+            let isSoundEnabled = true;
+            let audioCtx = null;
+            let bgMusicInterval = null;
+            let bgMusicGain = null;
+            let allSeats = [];
+
+            // ============ DOM引用 ============
+            const oxCountEl = document.getElementById('oxCount');
+            const remainCountEl = document.getElementById('remainCount');
+            const volumeBtn = document.getElementById('volumeBtn');
+            const hintText = document.getElementById('hintText');
+            const modalOverlay = document.getElementById('modalOverlay');
+            const btnReset = document.getElementById('btnReset');
+            const seatingArena = document.getElementById('seatingArena');
+
+            // ============ 音频系统 ============
+            function initAudioContext() {
+                if (!audioCtx) {
+                    try {
+                        audioCtx = new(window.AudioContext || window.webkitAudioContext)();
+                    } catch (e) {
+                        console.warn('Web Audio API 不可用');
+                        isSoundEnabled = false;
+                        updateVolumeButton();
+                        return null;
+                    }
+                }
+                if (audioCtx.state === 'suspended') {
+                    audioCtx.resume();
+                }
+                return audioCtx;
+            }
+
+            function playClickSound() {
+                if (!isSoundEnabled) return;
+                const ctx = initAudioContext();
+                if (!ctx) return;
+
+                const now = ctx.currentTime;
+
+                // 短促的"叮"声 - 确认音
+                const osc1 = ctx.createOscillator();
+                const gain1 = ctx.createGain();
+                osc1.type = 'sine';
+                osc1.frequency.setValueAtTime(880, now);
+                osc1.frequency.exponentialRampToValueAtTime(1200, now + 0.04);
+                osc1.frequency.exponentialRampToValueAtTime(600, now + 0.1);
+                gain1.gain.setValueAtTime(0.25, now);
+                gain1.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+                osc1.connect(gain1);
+                gain1.connect(ctx.destination);
+                osc1.start(now);
+                osc1.stop(now + 0.15);
+
+                // 低沉的"哞"声 - 黄牛
+                const osc2 = ctx.createOscillator();
+                const gain2 = ctx.createGain();
+                osc2.type = 'triangle';
+                osc2.frequency.setValueAtTime(130, now + 0.05);
+                osc2.frequency.exponentialRampToValueAtTime(90, now + 0.2);
+                osc2.frequency.exponentialRampToValueAtTime(70, now + 0.35);
+                gain2.gain.setValueAtTime(0.01, now + 0.05);
+                gain2.gain.linearRampToValueAtTime(0.22, now + 0.12);
+                gain2.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
+                osc2.connect(gain2);
+                gain2.connect(ctx.destination);
+                osc2.start(now + 0.05);
+                osc2.stop(now + 0.45);
+
+                // 泛音增加丰富度
+                const osc3 = ctx.createOscillator();
+                const gain3 = ctx.createGain();
+                osc3.type = 'sawtooth';
+                osc3.frequency.setValueAtTime(200, now + 0.08);
+                osc3.frequency.exponentialRampToValueAtTime(140, now + 0.25);
+                gain3.gain.setValueAtTime(0.005, now + 0.08);
+                gain3.gain.linearRampToValueAtTime(0.06, now + 0.15);
+                gain3.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+                osc3.connect(gain3);
+                gain3.connect(ctx.destination);
+                osc3.start(now + 0.08);
+                osc3.stop(now + 0.35);
+            }
+
+            function playErrorSound() {
+                if (!isSoundEnabled) return;
+                const ctx = initAudioContext();
+                if (!ctx) return;
+                const now = ctx.currentTime;
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = 'square';
+                osc.frequency.setValueAtTime(200, now);
+                osc.frequency.setValueAtTime(150, now + 0.08);
+                gain.gain.setValueAtTime(0.15, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.25);
+            }
+
+            function startBackgroundMusic() {
+                if (bgMusicInterval) return;
+                const ctx = initAudioContext();
+                if (!ctx || !isSoundEnabled) return;
+
+                bgMusicGain = ctx.createGain();
+                bgMusicGain.gain.setValueAtTime(0.04, ctx.currentTime);
+                bgMusicGain.connect(ctx.destination);
+
+                const notes = [55, 65, 73, 82, 73, 65, 55, 49]; // 低音音符(Hz)
+                let noteIndex = 0;
+
+                function playNote() {
+                    if (!isSoundEnabled || !audioCtx || audioCtx.state === 'closed') return;
+                    const ctx = audioCtx;
+                    const now = ctx.currentTime;
+                    const freq = notes[noteIndex % notes.length];
+                    const osc = ctx.createOscillator();
+                    const gain = ctx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(freq, now);
+                    gain.gain.setValueAtTime(0.06, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.55);
+                    osc.connect(gain);
+                    gain.connect(bgMusicGain);
+                    osc.start(now);
+                    osc.stop(now + 0.6);
+                    noteIndex++;
+                }
+
+                playNote();
+                bgMusicInterval = setInterval(() => {
+                    if (oxOccupiedCount >= TOTAL_SEATS) {
+                        stopBackgroundMusic();
+                        return;
+                    }
+                    playNote();
+                }, 700);
+            }
+
+            function stopBackgroundMusic() {
+                if (bgMusicInterval) {
+                    clearInterval(bgMusicInterval);
+                    bgMusicInterval = null;
+                }
+                if (bgMusicGain && audioCtx) {
+                    try {
+                        bgMusicGain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.3);
+                    } catch (e) { /* ignore */ }
+                }
+            }
+
+            function updateVolumeButton() {
+                volumeBtn.textContent = isSoundEnabled ? '🔊' : '🔇';
+                if (!isSoundEnabled) {
+                    volumeBtn.classList.add('muted');
+                    stopBackgroundMusic();
+                } else {
+                    volumeBtn.classList.remove('muted');
+                }
+            }
+
+            volumeBtn.addEventListener('click', () => {
+                isSoundEnabled = !isSoundEnabled;
+                updateVolumeButton();
+                if (isSoundEnabled && oxOccupiedCount > 0 && oxOccupiedCount < TOTAL_SEATS) {
+                    startBackgroundMusic();
+                }
+                if (!isSoundEnabled) {
+                    stopBackgroundMusic();
+                }
+            });
+
+            // ============ 创建座位 ============
+            function createSeat(containerId, rowLabel, seatIndex) {
+                const container = document.getElementById(containerId);
+                if (!container) return;
+                const seat = document.createElement('div');
+                seat.classList.add('seat');
+                seat.dataset.row = rowLabel;
+                seat.dataset.index = seatIndex;
+                seat.dataset.occupied = 'false';
+                seat.textContent = `${rowLabel}${seatIndex + 1}`;
+                seat.title = `座位 ${rowLabel}${seatIndex + 1} - 点击抢票`;
+                seat.addEventListener('click', (e) => handleSeatClick(seat, e));
+                container.appendChild(seat);
+                allSeats.push(seat);
+            }
+
+            function handleSeatClick(seat, event) {
+                if (seat.dataset.occupied === 'true') {
+                    // 已被占据，播放错误音
+                    playErrorSound();
+                    // 微小抖动
+                    seat.style.animation = 'none';
+                    seat.offsetHeight;
+                    seat.style.animation = 'seatShake 0.3s ease-out';
+                    setTimeout(() => { seat.style.animation = ''; }, 300);
+                    return;
+                }
+
+                // 初始化音频(需要用户手势)
+                if (!audioCtx || audioCtx.state === 'suspended') {
+                    initAudioContext();
+                }
+
+                // 占据座位
+                seat.dataset.occupied = 'true';
+                seat.classList.add('occupied');
+                seat.textContent = '';
+
+                // 添加黄牛emoji
+                const oxEmoji = document.createElement('span');
+                oxEmoji.classList.add('ox-emoji');
+                oxEmoji.textContent = OX_VARIANTS[Math.floor(Math.random() * OX_VARIANTS.length)];
+                seat.appendChild(oxEmoji);
+
+                // 添加加价标签
+                const priceTag = document.createElement('span');
+                priceTag.classList.add('price-tag');
+                priceTag.textContent = PRICE_TAGS[Math.floor(Math.random() * PRICE_TAGS.length)];
+                seat.appendChild(priceTag);
+
+                // 粒子效果
+                spawnParticles(seat, event);
+
+                // 播放音效
+                playClickSound();
+
+                // 更新计数
+                oxOccupiedCount++;
+                remainingCount = TOTAL_SEATS - oxOccupiedCount;
+                updateCounters();
+
+                // 第一次点击时启动背景音乐
+                if (oxOccupiedCount === 1 && isSoundEnabled) {
+                    startBackgroundMusic();
+                }
+
+                // 更新提示文字
+                if (remainingCount > 20) {
+                    hintText.textContent = '🐂 黄牛正在抢占座位...点击继续';
+                } else if (remainingCount > 5) {
+                    hintText.textContent = `⚠️ 仅剩 ${remainingCount} 个座位！黄牛加速抢票中...`;
+                } else if (remainingCount > 0) {
+                    hintText.textContent = `🚨 危急！仅剩最后 ${remainingCount} 个座位！！`;
+                }
+
+                // 检查是否全部售罄
+                if (remainingCount <= 0) {
+                    setTimeout(() => {
+                        showSoldOutModal();
+                    }, 600);
+                }
+            }
+
+            function spawnParticles(seat, event) {
+                const rect = seat.getBoundingClientRect();
+                const centerX = rect.left + rect.width / 2;
+                const centerY = rect.top + rect.height / 2;
+                const count = 4 + Math.floor(Math.random() * 5);
+
+                for (let i = 0; i < count; i++) {
+                    const particle = document.createElement('span');
+                    particle.classList.add('particle');
+                    particle.textContent = PARTICLE_EMOJIS[Math.floor(Math.random() * PARTICLE_EMOJIS.length)];
+                    particle.style.position = 'fixed';
+                    particle.style.left = centerX + 'px';
+                    particle.style.top = centerY + 'px';
+                    const angle = Math.random() * Math.PI * 2;
+                    const distance = 30 + Math.random() * 50;
+                    particle.style.setProperty('--dx', Math.cos(angle) * distance + 'px');
+                    particle.style.setProperty('--dy', Math.sin(angle) * distance - 20 - Math.random() * 30 + 'px');
+                    particle.style.fontSize = (0.5 + Math.random() * 0.6) + 'rem';
+                    document.body.appendChild(particle);
+
+                    // 自动清理
+                    setTimeout(() => {
+                        if (particle.parentNode) particle.parentNode.removeChild(particle);
+                    }, 850);
+                }
+            }
+
+            function updateCounters() {
+                oxCountEl.textContent = oxOccupiedCount;
+                remainCountEl.textContent = remainingCount;
+
+                // 脉冲动画
+                oxCountEl.classList.remove('pulse');
+                void oxCountEl.offsetWidth;
+                oxCountEl.classList.add('pulse');
+
+                remainCountEl.classList.remove('pulse');
+                void remainCountEl.offsetWidth;
+                if (remainingCount <= 10) {
+                    remainCountEl.classList.add('pulse');
+                }
+
+                // 剩余座位颜色变化
+                if (remainingCount <= 5) {
+                    remainCountEl.style.color = '#ff5555';
+                } else if (remainingCount <= 15) {
+                    remainCountEl.style.color = '#ff9944';
+                } else {
+                    remainCountEl.style.color = 'var(--blue-pale)';
+                }
+            }
+
+            function showSoldOutModal() {
+                stopBackgroundMusic();
+                modalOverlay.style.display = 'flex';
+                hintText.textContent = '💔 所有座位已被黄牛垄断！';
+                // 播放一个特殊的结束音
+                if (isSoundEnabled && audioCtx) {
+                    const ctx = audioCtx;
+                    const now = ctx.currentTime;
+                    for (let i = 0; i < 5; i++) {
+                        const osc = ctx.createOscillator();
+                        const gain = ctx.createGain();
+                        osc.type = 'square';
+                        osc.frequency.setValueAtTime(100 - i * 15, now + i * 0.1);
+                        gain.gain.setValueAtTime(0.08, now + i * 0.1);
+                        gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.1 + 0.2);
+                        osc.connect(gain);
+                        gain.connect(ctx.destination);
+                        osc.start(now + i * 0.1);
+                        osc.stop(now + i * 0.1 + 0.25);
+                    }
+                }
+            }
+
+            function resetAll() {
+                // 停止背景音乐
+                stopBackgroundMusic();
+
+                // 重置状态
+                oxOccupiedCount = 0;
+                remainingCount = TOTAL_SEATS;
+                updateCounters();
+                remainCountEl.style.color = 'var(--blue-pale)';
+                hintText.textContent = '👆 点击任意空座位，见证黄牛抢票...';
+
+                // 清除所有座位状态
+                allSeats.forEach(seat => {
+                    seat.dataset.occupied = 'false';
+                    seat.classList.remove('occupied');
+                    seat.style.animation = '';
+                    // 清除内容(黄牛emoji和价格标签)
+                    while (seat.firstChild) {
+                        seat.removeChild(seat.firstChild);
+                    }
+                    // 恢复座位号
+                    seat.textContent = `${seat.dataset.row}${parseInt(seat.dataset.index) + 1}`;
+                });
+
+                // 清除残留粒子
+                document.querySelectorAll('.particle').forEach(p => p.remove());
+
+                // 隐藏弹窗
+                modalOverlay.style.display = 'none';
+
+                // 如果音频启用，准备重新开始
+                if (isSoundEnabled && audioCtx && audioCtx.state === 'suspended') {
+                    audioCtx.resume();
+                }
+            }
+
+            btnReset.addEventListener('click', resetAll);
+
+            // 点击弹窗背景也可关闭
+            modalOverlay.addEventListener('click', function(e) {
+                if (e.target === modalOverlay) {
+                    resetAll();
+                }
+            });
+
+            // ============ 键盘快捷键 ============
+            document.addEventListener('keydown', function(e) {
+                if (e.key === 'r' || e.key === 'R') {
+                    if (modalOverlay.style.display === 'flex') {
+                        resetAll();
+                    }
+                }
+                if (e.key === 'm' || e.key === 'M') {
+                    isSoundEnabled = !isSoundEnabled;
+                    updateVolumeButton();
+                    if (isSoundEnabled && oxOccupiedCount > 0 && oxOccupiedCount < TOTAL_SEATS) {
+                        startBackgroundMusic();
+                    }
+                    if (!isSoundEnabled) stopBackgroundMusic();
+                }
+            });
+
+            // ============ 初始化座位 ============
+            function buildAllSeats() {
+                // VIP内场区 - 6列5排 = 30个座位
+                const vipRows = ['V', 'W', 'X', 'Y', 'Z'];
+                for (let row = 0; row < vipRows.length; row++) {
+                    for (let col = 0; col < 6; col++) {
+                        createSeat('vipGrid', vipRows[row], col);
+                    }
+                }
+
+                // 看台A区 - 5列4排 = 20个
+                const tribARows = ['A', 'B', 'C', 'D'];
+                for (let row = 0; row < tribARows.length; row++) {
+                    for (let col = 0; col < 5; col++) {
+                        createSeat('tribuneA', tribARows[row], col);
+                    }
+                }
+
+                // 看台B区 - 5列4排 = 20个 (实际需要调整总数)
+                // 目前VIP 30 + A 20 = 50，还需要22个
+                // B区做4排×4列 = 16，C区做6个(2排×3列)，D区做0个
+                // 总共30+20+16+6=72 ✓
+                const tribBRows = ['E', 'F', 'G', 'H'];
+                for (let row = 0; row < tribBRows.length; row++) {
+                    for (let col = 0; col < 4; col++) {
+                        createSeat('tribuneB', tribBRows[row], col);
+                    }
+                }
+
+                // 看台C区 - 3列2排 = 6个
+                const tribCRows = ['J', 'K'];
+                for (let row = 0; row < tribCRows.length; row++) {
+                    for (let col = 0; col < 3; col++) {
+                        createSeat('tribuneC', tribCRows[row], col);
+                    }
+                }
+
+                // 看台D区为空(总计72已满足)
+                // 隐藏D区标签
+                const tribuneD = document.getElementById('tribuneD');
+                if (tribuneD && tribuneD.parentElement) {
+                    tribuneD.parentElement.style.display = 'none';
+                }
+
+                // 更新总数
+                remainingCount = allSeats.length;
+                TOTAL_SEATS = allSeats.length; // 动态适应
+                remainingCount = TOTAL_SEATS;
+                updateCounters();
+            }
+
+            // ============ 抖动动画(已占据座位) ============
+            const shakeKeyframes = `
+            @keyframes seatShake {
+              0%,100% { transform: translateX(0); }
+              15% { transform: translateX(-4px); }
+              30% { transform: translateX(4px); }
+              45% { transform: translateX(-3px); }
+              60% { transform: translateX(3px); }
+              75% { transform: translateX(-1px); }
+              90% { transform: translateX(1px); }
+            }`;
+            const shakeStyle = document.createElement('style');
+            shakeStyle.textContent = shakeKeyframes;
+            document.head.appendChild(shakeStyle);
+
+            // ============ 启动 ============
+            buildAllSeats();
+            updateCounters();
+            updateVolumeButton();
+
+            console.log('🐂 黄牛抢票系统已就绪');
+            console.log(`   📋 总座位数: ${TOTAL_SEATS}`);
+            console.log('   👆 点击座位 → 黄牛抢占');
+            console.log('   🔇 按M键切换音效');
+            console.log('   🔄 按R键重置');
+            console.log('   💡 提示：所有座位被占据后将显示售罄弹窗');
+        })();
+    </script>
+</body>
+</html>
+```
